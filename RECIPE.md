@@ -45,10 +45,11 @@ everyone's window.
   or lost its connection drops off without anyone cleaning up.
 - **Refresh:** every 4 s while the window is visible it reads the marks again
   (changing only a label doesn't redraw mods).
-- **Hiding:** when there are no other fresh marks, the mod hides its own
-  layout block (`layout.hide`); when someone appears it shows it again
-  (`layout.show`). This runs in the 4 s timer, because a hidden block isn't
-  drawn. It doesn't hide while you're renaming.
+- **Collapsing:** when there are no other fresh marks, the mod shrinks its
+  own layout block to 0 px (`layout.resize {id, px: 0}`); when someone
+  appears it sizes it back to 28 px. This runs at start and in the 4 s
+  timer. It never uses `layout.hide`, and shows the block if it finds it
+  hidden. It doesn't collapse while you're renaming.
 - **Click a person:** jump to their terminal: select its space and tab, then
   focus the pane. A terminal with no pane (a sub-agent) opens in a peek.
 - **Right-click a person:** follow them; right-click again to stop. While
@@ -70,10 +71,10 @@ everyone's window.
 - `herdr` functions: `focused()` (the terminal to mark), `terminals()` (every
   terminal's `labels` and `address`), `panes()` and `spaces()` (to find a
   terminal's tab and space), `layout()` (to find its own block: the `block`
-  node whose `content.mod` is `"presence"`, and whether it's `hidden`),
+  node whose `content.mod` is `"presence"`, whether it's `hidden`, and its `size.px`),
   `window()` (`visible`), `theme()`, `hc()`, `exec()`, `checking()`.
 - Commands: `space.select {id}`, `tab.select {id}`, `pane.focus {terminal}`,
-  `terminal.peek {terminal}`, `layout.hide {id}`, `layout.show {id}`.
+  `terminal.peek {terminal}`, `layout.resize {id, px}`, `layout.show {id}`.
 - Programs: `hc label <terminal> presence.<id>=<value>` (and `presence.<id>=`
   to remove), `whoami`, `hostname -s`.
 - `gpui-base`: `h_flex`, `InputState`, `Input`.
@@ -82,26 +83,30 @@ everyone's window.
 
 - `terminals()` doesn't change when only a label changes, so without the 4 s
   `cx.notify()` new people only appear on the next heartbeat.
-- A hidden block's `render` doesn't run. Showing the bar again has to happen
-  from a timer, not from `render`.
-- Hiding is saved like a click on the layout, so another layout with the bar
-  starts hidden until someone arrives.
+- Don't hide the bar with `layout.hide`. Herdr never starts a hidden
+  block's mod, and the hidden state is saved: after a restart the mod never
+  runs, never marks you, and never shows itself again. Collapse to 0 px.
+- Drive the resize from the timer, not from `render`, so it doesn't depend
+  on the bar being drawn.
+- The block's size is saved like a click on the layout, so another layout
+  with the bar starts collapsed until someone arrives.
 - Remote terminals have `machine/` addresses (`vps/t7`); `hc label` takes
   those as they are.
 - Everyone must be connected to the same machine to see each other: marks
   live in that machine's herdr-core.
 - No `setTimeout`; use `cx.timer.every`. Skip every side effect when
   `checking()` is true.
-- While nobody else is around the bar is hidden, so you can only rename
+- While nobody else is around the bar is collapsed, so you can only rename
   yourself while someone is there.
 
 ## Done when
 
 - `herdr-app check mods/presence` passes.
-- With nobody else around, the bar is hidden.
+- With nobody else around, the bar is collapsed to 0 px, and your mark is
+  still on your focused terminal after quitting and reopening Herdr.
 - `hc label <t> "presence.test=Alice|$(date +%s)"` on a live terminal shows
   the bar within ~4 s with an "Alice" chip naming that terminal's `where`;
-  `hc label <t> presence.test=` hides it again within ~4 s.
+  `hc label <t> presence.test=` collapses it again within ~4 s.
 - `hc get <your focused terminal> --json` shows a `presence.<id>` label with
   your name, and it moves when you focus another terminal.
 - Clicking the Alice chip focuses that terminal; right-clicking it shows

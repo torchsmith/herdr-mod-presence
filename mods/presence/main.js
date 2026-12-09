@@ -17,6 +17,7 @@ const PREFIX = "presence.";
 const HEARTBEAT_MS = 30_000;
 const STALE_S = 95;
 const REFRESH_MS = 4_000;
+const BAR_PX = 28;
 const PALETTE = ["ansi1", "ansi2", "ansi3", "ansi4", "ansi5", "ansi6", "ansi9", "ansi10", "ansi11", "ansi12", "ansi13", "ansi14"];
 
 const nowS = () => Math.floor(Date.now() / 1000);
@@ -25,7 +26,8 @@ const clean = (s) => String(s ?? "").replace(/[|\n\r\t=]/g, " ").trim().slice(0,
 // This mod's block in the shown layout: { id, hidden }, or null.
 function ownBlock(node) {
   if (!node || typeof node !== "object") return null;
-  if (node.type === "block" && node.content?.mod === "presence") return { id: node.id, hidden: !!node.hidden };
+  if (node.type === "block" && node.content?.mod === "presence")
+    return { id: node.id, hidden: !!node.hidden, px: node.size?.px ?? null };
   for (const k of ["root", "children", "child", "sidebar", "main"]) {
     const v = node[k];
     for (const c of Array.isArray(v) ? v : v ? [v] : []) {
@@ -67,6 +69,7 @@ export default class Presence extends View {
         } catch { this.setName("someone", cx); }
       });
     }
+    this.syncShown(this.others());
     cx.timer.every(HEARTBEAT_MS, (cx) => this.heartbeat(cx));
     // Label-only changes don't wake render, so look again every few seconds while shown.
     // A hidden block isn't drawn, so the timer also decides when to show it again.
@@ -128,13 +131,15 @@ export default class Presence extends View {
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  // Hide the bar while nobody else is around; the copy keeps running hidden.
+  // Collapse the bar to 0 px while nobody else is around. Not layout.hide: Herdr
+  // never starts a hidden block's mod, so after a restart nobody would be marked.
   syncShown(others) {
     if (this.editing) return;
     const block = ownBlock(layout());
     if (!block?.id) return;
-    const wantHidden = others.length === 0;
-    if (block.hidden !== wantHidden) run(wantHidden ? "layout.hide" : "layout.show", { id: block.id });
+    if (block.hidden) run("layout.show", { id: block.id }); // undo the old way of hiding
+    const px = others.length === 0 ? 0 : BAR_PX;
+    if (block.px !== px) run("layout.resize", { id: block.id, px });
   }
 
   jump(terminal) {
